@@ -2,9 +2,6 @@
 
 ![Collar voltage chart: a newly fitted collar charging each day inside its normal band (Sample EarthRanger data)](resources/thumbnail.png)
 
-*A healthy, newly fitted collar: its voltage rises each afternoon as the solar panel charges and
-falls overnight, staying inside the shaded band. Made from the Sample EarthRanger, not real data.*
-
 ## Introduction
 
 This workflow helps you to spot GPS collars whose batteries are failing before they stop
