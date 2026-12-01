@@ -1,124 +1,83 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Collar Voltage Report</title>
-<style>
-  :root {
-    --green-dark: #115631;
-    --green-mid: #2d6a4f;
-    --green-light: #52b788;
-    --green-pale: #f0f7f0;
-    --border: #d8e8d8;
-    --text: #1a1a1a;
-    --text-muted: #555;
-  }
-  * { box-sizing: border-box; }
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    max-width: 860px;
-    margin: 0 auto;
-    padding: 48px 24px 64px;
-    color: var(--text);
-    line-height: 1.6;
-    background: #fff;
-  }
-  header { border-bottom: 2px solid var(--green-mid); padding-bottom: 16px; margin-bottom: 32px; }
-  h1 { font-size: 2.1em; color: var(--green-mid); margin: 0 0 8px; }
-  .subtitle { color: var(--text-muted); font-size: 1.05em; margin: 0; }
-  .meta { color: #888; font-size: 0.85em; margin-top: 12px; }
-  .meta code {
-    background: var(--green-pale);
-    padding: 2px 6px;
-    border-radius: 3px;
-    font-size: 0.95em;
-  }
-  h2 {
-    font-size: 1.2em;
-    color: var(--green-mid);
-    margin-top: 2.2em;
-    border-bottom: 1px solid var(--border);
-    padding-bottom: 6px;
-  }
-  p { color: var(--text); }
-  ul.deliverables { padding-left: 1.2em; }
-  ul.deliverables li { margin-bottom: 4px; }
-  .cards {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: 16px;
-    margin-top: 16px;
-  }
-  .card {
-    display: block;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 20px;
-    text-decoration: none;
-    color: var(--text);
-    background: var(--green-pale);
-    transition: box-shadow 0.15s ease, border-color 0.15s ease;
-  }
-  .card:hover { box-shadow: 0 2px 10px rgba(0,0,0,0.08); border-color: var(--green-light); }
-  .card .card-title { font-weight: 600; color: var(--green-dark); font-size: 1.05em; }
-  .card .card-desc { font-size: 0.9em; color: var(--text-muted); margin-top: 6px; }
-  .card .card-arrow { float: right; color: var(--green-light); }
-  footer {
-    margin-top: 3em;
-    padding-top: 1.5em;
-    border-top: 1px solid var(--border);
-    font-size: 0.85em;
-    color: #888;
-  }
-  footer a { color: var(--green-mid); }
-  a { color: var(--green-mid); }
-</style>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Collar Voltage</title>
+  <link rel="stylesheet" href="assets/style.css" />
 </head>
 <body>
+  <header class="site-header">
+    <div class="bar">
+      <a class="brand" href="index.html">Collar Voltage</a>
+      <nav>
+        <a href="index.html" class="active">Overview</a>
+        <a href="user-guide.html">User Guide</a>
+        <a href="technical-guide.html">Technical Guide</a>
+        <a href="troubleshooting.html">Troubleshooting</a>
+      </nav>
+    </div>
+  </header>
 
-<header>
-  <h1>Collar Voltage Report</h1>
-  <p class="subtitle">Per-subject historic collar/battery voltage monitoring, compared against a configurable previous period</p>
-  <p class="meta">Workflow id: <code>source_voltage</code></p>
-</header>
+  <main>
+    <h1>Collar Voltage</h1>
+    <p class="lede">Charts each GPS collar's battery voltage over your time range against its normal range in an earlier period, so failing or draining collars stand out before they stop reporting.</p>
 
-<p>
-  This Ecoscope workflow pulls GPS relocations and their embedded battery/collar-voltage
-  telemetry from EarthRanger for a named subject group, compares the current period against
-  a configurable previous period, and produces a per-subject historic voltage chart plus a
-  merged Word doc report.
-</p>
+    <figure>
+      <img src="assets/thumbnail.png" alt="A voltage chart: a dark blue line rising each afternoon and falling each night between 3.8 and 4.1 volts, inside a shaded band, with a dotted red mean line at 3.95 volts." />
+      <figcaption>A healthy, newly fitted collar charging each day inside its band. Sample EarthRanger data, not a real collar.</figcaption>
+    </figure>
 
-<ul class="deliverables">
-  <li><strong>1 historic voltage chart</strong> per subject — current voltage vs. previous-period min/mean/max band</li>
-  <li><strong>2 GeoParquet exports</strong> — current and previous-period relocations with extracted voltage</li>
-  <li><strong>A dashboard widget</strong> — merged Collar Voltage map/plot widget</li>
-  <li><strong>A Word doc report</strong> — cover page plus every subject's historic voltage chart</li>
-</ul>
+    <h2>Guides</h2>
+    <div class="card-grid">
+      <a class="card" href="user-guide.html">
+        <h3>User Guide</h3>
+        <p>Loading the workflow, filling in the run form, and reading the charts and report.</p>
+      </a>
+      <a class="card" href="technical-guide.html">
+        <h3>Technical Guide</h3>
+        <p>Every step, how the band is calculated, how subjects without history are handled, and how to compile and test.</p>
+      </a>
+      <a class="card" href="troubleshooting.html">
+        <h3>Troubleshooting</h3>
+        <p>Missing charts, odd bands and failed runs, and what to do about them.</p>
+      </a>
+    </div>
 
-<h2>Documentation</h2>
-<div class="cards">
-  <a class="card" href="user-guide.html">
-    <span class="card-arrow">&rarr;</span>
-    <div class="card-title">User Guide</div>
-    <div class="card-desc">Step-by-step setup: connections, workflow configuration, and outputs.</div>
-  </a>
-  <a class="card" href="collar_voltage_technical_guide.pdf">
-    <span class="card-arrow">&rarr;</span>
-    <div class="card-title">Technical Guide</div>
-    <div class="card-desc">PDF reference covering every task, parameter, and output file in the pipeline.</div>
-  </a>
-  <a class="card" href="https://github.com/wildlife-dynamics/wt-collar-voltage">
-    <span class="card-arrow">&rarr;</span>
-    <div class="card-title">Source Repository</div>
-    <div class="card-desc"><code>spec.yaml</code>, test cases, and the full workflow definition.</div>
-  </a>
-</div>
+    <h2>What it does</h2>
+    <ol>
+      <li><strong>Downloads</strong> the subject group's observations, with their observation details, for your time range and for a comparison period just before it.</li>
+      <li><strong>Cleans</strong> them into relocations, dropping fixes at known bad coordinates.</li>
+      <li><strong>Reads the voltage</strong> of each fix from its observation details: the first of <code>battery</code>, <code>mainVoltage</code>, <code>batt</code> or <code>power</code> the collar reports. Fixes without one are left out.</li>
+      <li><strong>Pairs</strong> each subject's readings in the time range with its own readings in the comparison period.</li>
+      <li><strong>Charts</strong> each subject: the voltage over the time range, against the comparison period's 2.5–97.5% band and mean.</li>
+      <li><strong>Collects</strong> the charts into a dashboard (one view per subject) and a Word report.</li>
+    </ol>
 
-<footer>
-  Published from <a href="https://github.com/wildlife-dynamics/wt-collar-voltage">wildlife-dynamics/wt-collar-voltage</a> via GitHub Pages (served from <code>/docs</code> on <code>main</code>).
-</footer>
+    <h2>Outputs</h2>
+    <table>
+      <thead><tr><th>Output</th><th>What's in it</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Dashboard</strong></td><td>One <em>Collar Voltage</em> chart per subject, with the Word report as a download.</td></tr>
+        <tr><td>Word report (<code>overall_report.docx</code>)</td><td>A cover page and one chart per subject, in alphabetical order.</td></tr>
+        <tr><td>Charts (<code>&lt;subject&gt;_historic_voltage.html</code> and <code>.png</code>)</td><td>Each subject's chart, interactive and as an image.</td></tr>
+        <tr><td>Relocations GeoParquet (2 files)</td><td>The cleaned fixes for the time range and the comparison period, with the observation details.</td></tr>
+      </tbody>
+    </table>
 
+    <h2>Requirements</h2>
+    <ul>
+      <li>An <strong>EarthRanger</strong> connection.</li>
+      <li>A subject group of collared subjects whose observations report a voltage (as <code>battery</code>, <code>mainVoltage</code>, <code>batt</code> or <code>power</code>).</li>
+      <li>Internet access during the run: the Word report's template is downloaded.</li>
+    </ul>
+
+    <h2>Get started</h2>
+    <p>New to the workflow? Start with the <a href="user-guide.html">User Guide</a>. Running into an error? Check <a href="troubleshooting.html">Troubleshooting</a> first.</p>
+  </main>
+
+  <footer class="site-footer">
+    <p>Collar Voltage &middot; Wildlife Dynamics &middot; <a href="https://github.com/wildlife-dynamics/wt-source-voltage">Source</a></p>
+  </footer>
 </body>
 </html>

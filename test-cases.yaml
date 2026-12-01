@@ -1,80 +1,90 @@
-all-grouper:
-  name: All Grouper
-  description: A demonstration of a workflow with no grouping.
-  params:
-    workflow_details:
-      description: Custom
-      name: custom_workflow
-    groupers:
-      groupers: []
-    configure_base_maps:
-      base_maps:
-        - url: >-
-            https://server.arcgisonline.com/arcgis/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}
-          opacity: 1
-          max_zoom: 20
-    set_previous_period:
-      option:
-        custom: Same as current period
-    er_client_name:
-      data_source:
-        name: ste
-    gee_project_name:
-      data_source:
-        name: ecoscope_poc
-    retrieve_ldx_db:
-      input_method:
-        url: https://www.dropbox.com/scl/fi/v9maw2jeg1zptv68qtpv3/landDx.gpkg?rlkey=kez5vsbxkgha2emfy5kzwa5n1&st=98v4anq3&dl=0
-    custom_trajs_filter:
-      min_length_meters: 0.001
-      max_length_meters: 5000
-      min_time_secs: 1
-      max_time_secs: 21600
-      min_speed_kmhr: 0.01
-      max_speed_kmhr: 9
-    time_range:
-      since: "2010-01-01T10:11:00.000Z"
-      until: "2020-01-11T10:11:00.000Z"
-    subject_group_var:
-      var: elephants
+# Test cases for dev/pytest-cli.sh (and CI).
+#
+# - mock-io runs in CI: EarthRanger is replaced by dev/mock-io's observations, recorded
+#   from the Sample EarthRanger with dev/record_mock_observations.py. Both periods get the
+#   same file, so each chart's band comes from the same readings.
+# - sample-er* run live against the local Sample EarthRanger (http://127.0.0.1:8797).
+#   pytest-cli.sh skips them when it isn't running, as in CI.
 
-value-grouper:
-  name: Value Grouper
-  description: A demonstration of a workflow grouped by a value.
+mock-io:
+  name: Mock IO (Sample EarthRanger recording)
+  description: Recorded Sample EarthRanger rhinos, November 2024, compared with the month before.
+  mock_io: true
   params:
     workflow_details:
-      description: Custom
-      name: custom_workflow
-    groupers:
-      groupers:
-        - subject_name
-    configure_base_maps:
-      base_maps:
-        - url: >-
-            https://server.arcgisonline.com/arcgis/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}
-          opacity: 1
-          max_zoom: 20
-    set_previous_period:
-      option:
-        custom: Same as current period
+      name: Collar Voltage
+      description: Mock-IO run on recorded Sample EarthRanger rhinos.
+    time_range:
+      timezone:
+        label: UTC
+        tzCode: UTC
+        name: UTC
+        utc: '+00:00'
+      since: '2024-11-01T00:00:00.000Z'
+      until: '2024-12-01T00:00:00.000Z'
     er_client_name:
       data_source:
-        name: ste
-    gee_project_name:
-      data_source:
-        name: ecoscope_poc
-    retrieve_ldx_db:
-      input_method:
-        url: https://www.dropbox.com/scl/fi/v9maw2jeg1zptv68qtpv3/landDx.gpkg?rlkey=kez5vsbxkgha2emfy5kzwa5n1&st=98v4anq3&dl=0
-    custom_trajs_filter:
-      min_length_meters: 0.001
-      max_length_meters: 5000
-      min_time_secs: 1
-      max_time_secs: 21600
-      min_speed_kmhr: 0.01
-      max_speed_kmhr: 9
-    time_range:
-      since: "2010-01-01T10:11:00.000Z"
-      until: "2020-01-11T10:11:00.000Z"
+        name: Sample EarthRanger
     subject_group_var:
-      var: elephants
+      var: Rhinos
+    set_previous_period:
+      offset:
+        preset: 1 month back
+
+sample-er:
+  name: Sample EarthRanger
+  description: >-
+    Live run against the local Sample EarthRanger (Africa scenario): the three Laikipia
+    rhinos in November 2024, compared with the three months before. Najin's collar starts
+    failing on 23 October 2024, so her November readings fall below her band; Kifaru and
+    Faru stay healthy.
+  mock_io: false
+  params:
+    workflow_details:
+      name: Collar Voltage
+      description: Rhino collars, Laikipia, November 2024 (Sample EarthRanger).
+    time_range:
+      timezone:
+        label: UTC
+        tzCode: UTC
+        name: UTC
+        utc: '+00:00'
+      since: '2024-11-01T00:00:00.000Z'
+      until: '2024-12-01T00:00:00.000Z'
+    er_client_name:
+      data_source:
+        name: Sample EarthRanger
+    subject_group_var:
+      var: Rhinos
+    set_previous_period:
+      offset:
+        preset: 3 months back
+
+sample-er-new-collars:
+  name: Sample EarthRanger, no earlier readings
+  description: >-
+    A newly fitted collar next to older ones: the Sample EarthRanger's rhino Faru is
+    fitted on 8 September 2024, so he has no readings in the comparison period (August
+    2024) while Kifaru and Najin do. All three should get a chart; Faru's is banded by
+    his own readings.
+  mock_io: false
+  params:
+    workflow_details:
+      name: Collar Voltage
+      description: Rhino collars, September 2024, one newly fitted (Sample EarthRanger).
+    time_range:
+      timezone:
+        label: UTC
+        tzCode: UTC
+        name: UTC
+        utc: '+00:00'
+      since: '2024-09-01T00:00:00.000Z'
+      until: '2024-10-01T00:00:00.000Z'
+    er_client_name:
+      data_source:
+        name: Sample EarthRanger
+    subject_group_var:
+      var: Rhinos
+    set_previous_period:
+      offset:
+        preset: 1 month back

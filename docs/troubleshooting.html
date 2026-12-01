@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Troubleshooting · Collar Voltage</title>
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="bar">
+      <a class="brand" href="index.html">Collar Voltage</a>
+      <nav>
+        <a href="index.html">Overview</a>
+        <a href="user-guide.html">User Guide</a>
+        <a href="technical-guide.html">Technical Guide</a>
+        <a href="troubleshooting.html" class="active">Troubleshooting</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <h1>Troubleshooting</h1>
+    <p class="lede">Common issues while running Collar Voltage, and how to resolve them.</p>
+
+    <h2>Configuration &amp; connections</h2>
+
+    <div class="error-block">
+      <p class="symptom">A data source connection fails or times out</p>
+      <p>Check the server URL and credentials in the connection, and that you can sign in to the same server in a browser with them. The account needs access to the subject group's observations.</p>
+    </div>
+
+    <div class="error-block">
+      <p class="symptom">The Subject Group Name list is empty</p>
+      <p>The list comes from the chosen data source. Choose the data source first; if the list stays empty, the account can't see any subject groups.</p>
+    </div>
+
+    <h2>Running</h2>
+
+    <div class="error-block">
+      <p class="symptom">The run fails while downloading the report template</p>
+      <p>The Word template is downloaded during the run. Check this computer's internet connection, then run again.</p>
+    </div>
+
+    <div class="error-block">
+      <p class="symptom">The run succeeds but the dashboard is empty</p>
+      <p>No subject in the group had a voltage reading in the time range: either the collars didn't report, or they report the voltage under a name other than <code>battery</code>, <code>mainVoltage</code>, <code>batt</code> or <code>power</code>. Open a recent observation of one subject in EarthRanger and check the details. A different name needs a change to the workflow; ask its maintainer.</p>
+    </div>
+
+    <h2>Results</h2>
+
+    <div class="error-block">
+      <p class="symptom">A subject in the group has no chart</p>
+      <p>The subject had no fixes with a voltage in the time range. A collar that has stopped reporting altogether gets no chart at all; check the subject's last fix in EarthRanger.</p>
+    </div>
+
+    <div class="error-block">
+      <p class="symptom">A chart's band is very wide, or its mean is far from the line</p>
+      <p>The comparison period mixes readings from before and after a collar change or a battery replacement. Choose a shorter comparison period, or a <strong>Calendar</strong> start after the change.</p>
+    </div>
+
+    <div class="error-block">
+      <p class="symptom">A chart's band follows the line exactly</p>
+      <p>The subject had no readings in the comparison period (for example a newly fitted collar), so its own readings set the band. Run again with a later time range once it has some history.</p>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <p>Collar Voltage &middot; Wildlife Dynamics</p>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Technical Guide · Collar Voltage</title>
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="bar">
+      <a class="brand" href="index.html">Collar Voltage</a>
+      <nav>
+        <a href="index.html">Overview</a>
+        <a href="user-guide.html">User Guide</a>
+        <a href="technical-guide.html" class="active">Technical Guide</a>
+        <a href="troubleshooting.html">Troubleshooting</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <h1>Technical Guide</h1>
+    <p class="lede">How Collar Voltage is built: its dependencies, every step in <code>spec.yaml</code>, how the band is calculated, and how to compile and test it.</p>
+
+    <h2>Dependencies</h2>
+    <table>
+      <thead><tr><th>Package</th><th>Version</th><th>Used for</th></tr></thead>
+      <tbody>
+        <tr><td><code>ecoscope-platform</code></td><td>&ge;2.42.0, &lt;3</td><td>EarthRanger download, relocations, JSON extraction, filtering, grouping, widgets, dashboard</td></tr>
+        <tr><td><code>ecoscope-workflows-ext-custom</code></td><td>0.2.2.*</td><td><code>get_previous_period</code>, <code>plot_historic_voltage</code>, <code>generate_source_voltage_report</code>, <code>get_first_column_value</code>, <code>sanitize_string</code>, <code>download_file_from_url</code>, <code>get_file_path</code></td></tr>
+      </tbody>
+    </table>
+    <p>Compiled with <code>wt-compiler</code> 0.10.2. Earlier versions also needed ext-ste and ext-mep; every task they supplied is now in ext-custom or the platform.</p>
+
+    <h2>Steps</h2>
+
+    <h3>Setup</h3>
+    <ul>
+      <li><code>set_workflow_details</code>, <code>set_er_connection</code>, <code>set_time_range</code> (the cover page shows dates as <code>%d %b %Y</code>).</li>
+      <li><code>set_groupers</code> fixed to <code>name</code>: one dashboard view, chart and report page per subject. Not on the form.</li>
+      <li><code>set_string_var</code> (<em>Subject Group</em>): a drop-down of the data source's subject groups, through the <code>EarthRangerEnumResolver</code> override.</li>
+      <li><code>get_previous_period</code> (<em>Previous Period</em>): a period ending at the time range's start, as a Preset, Custom offset or Calendar start date.</li>
+    </ul>
+
+    <h3>Both periods</h3>
+    <p>The same chain runs for the time range and the comparison period:</p>
+    <ol>
+      <li><code>get_subjectgroup_observations</code> with <code>include_details</code> and <code>include_subjectsource_details</code>; <code>raise_on_empty: false</code>, so an empty period skips its chain instead of failing the run.</li>
+      <li><code>convert_values_to_timezone</code> on <code>fixtime</code>, then <code>process_relocations</code>, which drops fixes at (180, 90), (0, 0) and (1, 1).</li>
+      <li><code>sort_values</code> by <code>fixtime</code>, then <code>persist_df</code> to <code>relocations.parquet</code> / <code>previous_period_relocations.parquet</code>.</li>
+      <li><code>extract_value_from_json_column</code>: <code>voltage</code> (float) from <code>observation_details</code>, the first of <code>battery</code>, <code>mainVoltage</code>, <code>batt</code>, <code>power</code> that isn't null.</li>
+      <li><code>filter_df</code> <code>voltage is_not_empty</code>: fixes without a voltage are dropped, so a collar that reports it only now and then still gets a continuous line.</li>
+    </ol>
+
+    <h3>Pairing each subject with its history</h3>
+    <p>The chart needs, per subject, the readings in the time range and the same subject's earlier readings. Pairing two separately split tables with <code>groupbykey</code> breaks for a subject with no earlier readings: its key is missing from one side. So the comparison readings are looked up per subject instead:</p>
+    <ol>
+      <li><code>concat_dataframes</code> (<code>previous_voltage_table</code>, never skipped) turns the comparison readings into one table, or an empty table with <code>name</code>, <code>fixtime</code> and <code>voltage</code> columns when the whole comparison period had none.</li>
+      <li><code>split_groups</code> splits the time range's readings by subject, and <code>get_first_column_value</code> gives each subject's name.</li>
+      <li><code>filter_df</code> (<code>split_previous_relocs</code>, never skipped), mapped over those names, picks each subject's rows from the comparison table. It is keyed exactly like the split, with an empty table for a subject without history.</li>
+      <li><code>groupbykey</code> pairs the two, and <code>plot_historic_voltage</code> runs with <code>skipif: any_dependency_skipped</code> only, so an empty comparison table is charted rather than skipped.</li>
+    </ol>
+    <p>The <code>sample-er-new-collars</code> test case covers this: a rhino fitted in September 2024 is charted next to two with August history.</p>
+
+    <h3>Charts, report and dashboard</h3>
+    <ul>
+      <li><code>sanitize_string</code> + <code>prefix_string_var</code> name each chart <code>&lt;subject&gt;_historic_voltage.html</code>; <code>persist_text</code> writes it.</li>
+      <li><code>create_map_widget_single_view</code> + <code>merge_widget_views</code> make the <em>Collar Voltage</em> widget.</li>
+      <li><code>html_to_png</code> (1 s wait, 2&times; scale) renders the charts for the report.</li>
+      <li><code>download_file_from_url</code> fetches the Word template; <code>get_file_path</code> (<em>Cover Page Logo</em>, optional, never skipped) gives the logo.</li>
+      <li><code>generate_source_voltage_report</code> takes the PNGs as <code>chart_paths</code> (the subject is the file name minus <code>_historic_voltage</code>, sorted) and writes <code>overall_report.docx</code>.</li>
+      <li><code>create_files_single_view</code> (never skipped) and <code>gather_dashboard</code> put the widget and the report on the dashboard.</li>
+    </ul>
+
+    <h2>How the band is calculated</h2>
+    <p>In <code>plot_historic_voltage</code>, for each subject, from its comparison-period voltages (or its own time-range voltages when it has none):</p>
+    <ul>
+      <li>Band: the 2.5th and 97.5th percentiles (<code>numpy.nanpercentile</code>). A band of one value is widened to &times;0.975 &ndash; &times;1.025.</li>
+      <li>Mean: the arithmetic mean.</li>
+      <li>Y axis: from the lowest to the highest voltage of both periods, padded by 15% of those values.</li>
+    </ul>
+
+    <h2>Skip rules</h2>
+    <p>Default <code>skipif</code>: <code>any_is_empty_df</code> and <code>any_dependency_skipped</code>. Steps that must run on empty input are listed above as <em>never skipped</em>.</p>
+
+    <h2>Compile and test</h2>
+    <pre><code>./dev/recompile.sh --install    # compile spec.yaml with the repo's pinned wt-compiler, and install the workflow</code></pre>
+    <table>
+      <thead><tr><th>Test case</th><th>Data</th></tr></thead>
+      <tbody>
+        <tr><td><code>mock-io</code> (CI)</td><td><code>dev/mock-io/</code>: the Sample EarthRanger's Rhinos, November 2024, recorded with <code>dev/record_mock_observations.py</code>. Both periods get the same file.</td></tr>
+        <tr><td><code>sample-er</code></td><td>Live Sample EarthRanger, Rhinos, November 2024 vs the 3 months before. Najin's collar is failing.</td></tr>
+        <tr><td><code>sample-er-new-collars</code></td><td>Live Sample EarthRanger, Rhinos, September 2024 vs August. Faru's collar is new.</td></tr>
+      </tbody>
+    </table>
+    <pre><code>./dev/pytest-cli.sh source_voltage --all --skip-setup</code></pre>
+    <p>The live cases need the Sample EarthRanger on <code>http://127.0.0.1:8797</code> and its connection in the environment (<code>ECOSCOPE_WORKFLOWS__CONNECTIONS__EARTHRANGER__SAMPLE EARTHRANGER__SERVER</code>, <code>…__USERNAME</code>, <code>…__PASSWORD</code>; any username and password). <code>pytest-cli.sh</code> reports them as skipped when the Sample EarthRanger isn't running, as in CI.</p>
+  </main>
+
+  <footer class="site-footer">
+    <p>Collar Voltage &middot; Wildlife Dynamics</p>
+  </footer>
+</body>
+</html>
