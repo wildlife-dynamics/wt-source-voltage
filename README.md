@@ -1,160 +1,172 @@
-# Source Voltage Report — User Guide
+# Collar Voltage Workflow
 
-This guide walks you through configuring and running the Source Voltage Report workflow (internal id `source_voltage`), which pulls GPS relocations and their embedded battery/collar-voltage telemetry from EarthRanger for a named subject group, compares the current period against a configurable previous period, and produces a per-subject historic voltage chart plus a merged Word doc report.
+![Collar voltage chart: a newly fitted collar charging each day inside its normal band (Sample EarthRanger data)](resources/thumbnail.png)
 
----
+*A healthy, newly fitted collar: its voltage rises each afternoon as the solar panel charges and
+falls overnight, staying inside the shaded band. Made from the Sample EarthRanger, not real data.*
 
-## Overview
+## Introduction
 
-For each subject in the selected group, the workflow delivers:
+This workflow helps you to spot GPS collars whose batteries are failing before they stop
+reporting. It turns each collar's battery (source) voltage readings into a chart that compares
+the time range with an earlier comparison period.
 
-- A **historic voltage chart** — the subject's current-period voltage plotted against a min/mean/max band derived from the previous period (falls back to the current period's own band when no previous-period data is available)
-- **2 combined GeoParquet exports** — all subjects' current-period and previous-period relocations, each with an extracted `voltage` column
-- **A dashboard widget** — one merged "Collar Voltage" map/plot widget per subject group run
-- **A Word doc report** (`overall_report.docx`) — cover page (with organisation logo, prepared-by, and report period) plus every subject's historic voltage chart, generated from a downloadable template
+**What this workflow does:**
+- Downloads the subject group's observations, with their observation details, from **EarthRanger**
+  for your time range and for a comparison period just before it
+- Reads each fix's battery voltage from the observation details
+  (the first of `battery`, `mainVoltage`, `batt` or `power` that the collar reports)
+- Charts each subject's voltage over the time range against the comparison period's normal band
+  (2.5–97.5%) and mean
+- Shows the charts on a dashboard and collects them into a Word report
 
----
+A full guide, technical notes and troubleshooting are in [`docs/`](docs/index.html).
 
 ## Prerequisites
 
-Before running the workflow, ensure you have:
+Before using this workflow, you need:
 
-- Access to an **EarthRanger** instance with subject group observations whose `observation_details` include a battery/voltage field — the workflow looks for `battery`, `mainVoltage`, `batt`, or `power` (in that order) and uses whichever is present
-- *(Optional)* An **organisation logo** file (PNG or JPG) to display on the Word report's cover page — only needed if you enable the Word doc report
+1. **Ecoscope Desktop** installed on your computer
+   - If you haven't installed it yet, please follow the installation instructions for Ecoscope Desktop
 
----
+2. **EarthRanger Data Source** configured in Ecoscope
+   - You must have already set up a connection to your EarthRanger server
+   - Your data source should be configured with proper authentication credentials
+   - You'll need to know the name of your configured data source (e.g., "Sample EarthRanger")
 
-## Step-by-Step Configuration
+3. **Collared subjects that report their voltage** in EarthRanger
+   - A subject group containing them (Admin → Observations → Subject groups)
+   - Observations whose details include the voltage as `battery`, `mainVoltage`, `batt` or `power`.
+     Open a recent observation of one subject in EarthRanger to check the name its collar uses.
 
-### Step 1 — Add the Workflow Template
+## Installation
 
-In the workflow runner, go to **Workflow Templates** and click **Add Workflow Template**. Paste the GitHub repository URL into the **Github Link** field:
+These steps are for Ecoscope Desktop.
 
-```
-https://github.com/wildlife-dynamics/wt-source-voltage.git
-```
+1. Select "Workflow Templates" tab
+2. Click "+ Add Template"
+3. Copy and paste this URL https://github.com/wildlife-dynamics/wt-source-voltage and wait for the workflow template to be downloaded and initialized
+4. The template will now appear in your available template list
 
-Then click **Add Template**.
+## Configuration Guide
 
----
+### Basic Configuration
 
-### Step 2 — Configure an EarthRanger Connection
+#### 1. Workflow Details
+- **Workflow Name** (required): the title shown on the dashboard.
+- **Workflow Description**: shown under the title.
 
-Navigate to **Data Sources** and click **Connect**, then select **EarthRanger**. Fill in the connection form:
+#### 2. Connect to EarthRanger
+- **Data Source** (required): the EarthRanger connection to read from.
 
-- **Data Source Name** — a label to identify this connection
-- **EarthRanger URL** — your instance URL (e.g. `your-site.pamdas.org`)
-- **EarthRanger Username** and **EarthRanger Password**
+#### 3. Time Range
+- **Since** / **Until** (required): the period to chart.
+- **Timezone**: the time zone for these dates and for the times on the charts.
 
-> Credentials are not validated at setup time. Any authentication errors will appear when the workflow runs.
+#### 4. Subject Group
+- **Subject Group Name**: the collared subjects to chart, picked from the chosen data source's
+  subject groups. Each subject gets its own chart. Default: `Elephants`.
 
-Click **Connect** to save.
+#### 5. Previous Period
+- **Comparison Period** (required): how far back the comparison period starts. It always ends
+  where your time range starts. Its readings set each chart's normal band.
+  - **Preset**: 1, 3 or 6 months back, 1 year back, or the same length as your time range.
+    Default: 1 month back.
+  - **Custom**: years, months, weeks and days to go back.
+  - **Calendar**: an exact start date.
 
----
+  A longer comparison period gives a steadier band. A subject with no readings in it (a newly
+  fitted collar) is charted against its own readings instead.
 
-### Step 3 — Select the Workflow
+#### 6. Cover Page Logo
+- **Logo** (optional): an image for the Word report's cover page, downloaded from a URL or taken
+  from a file on this computer. Leave it empty for a cover page without a logo.
 
-After the template is added, it appears in the **Workflow Templates** list. Click it to open the workflow configuration form.
+### Advanced Configuration
 
-> The card may show **Initializing…** briefly while the environment is set up.
-
----
-
-### Step 4 — Set Workflow Details and Time Range
-
-The configuration form opens with two sections at the top.
-
-**Set Workflow Details**
-
-| Field | Description |
-|-------|-------------|
-| Workflow Name | A short name to identify this run |
-| Workflow Description | Optional notes (e.g. subject group, site, or reporting period) |
-
-**Time Range**
-
-| Field | Description |
-|-------|-------------|
-| Timezone | Select the local timezone (e.g. `Africa/Nairobi UTC+03:00`) |
-| Since | Start date and time of the current analysis period |
-| Until | End date and time of the current analysis period |
-
-> Grouping is fixed to **Subject Name** — there is no grouping choice to make.
-
----
-
-### Step 5 — Connect to EarthRanger and Set Subject Group
-
-**Connect to EarthRanger**
-
-Select the EarthRanger data source configured in Step 2 from the **Data Source** dropdown.
-
-**Subject Group**
-
-Enter the name of the EarthRanger subject group to analyse in the **Subject Group Name** field (default: `Elephants`). Each subject in the group is processed individually.
-
----
-
-### Step 6 — Configure the Previous Period
-
-**Previous Period**
-
-Every option below computes a comparison period that ends on the same **Start Date** as your current time range (so the two periods never overlap) — only the comparison period's own Start Date changes:
-
-| Mode | Description |
-|------|-------------|
-| Custom | Enter your own Years / Months / Weeks / Days offset (defaults to 1 month back) |
-| Preset | Choose a common lookback: 1, 3, or 6 months, or 1 year back |
-| Calendar | Pick an exact Start Date |
-
-The previous period's relocations are used solely to compute the historic min/mean/max voltage band; if no previous-period data is found, the band collapses to the current period's own values.
-
----
-
-### Step 7 — Configure the Word Doc Report
-
-**Generate Word Doc Report**
-
-| Field | Description |
-|-------|-------------|
-| Report Logo | Upload the organisation logo to display on the report cover page (PNG or JPG recommended). Required if you want a logo on the cover page; leave blank to omit it — the report still generates without one. |
-
-Once all parameters are set, click **Submit**.
-
----
+None. The voltage field names, the chart style and the report template are fixed in the workflow.
 
 ## Running the Workflow
 
-Once submitted, the runner will:
+Once you've configured all the settings:
 
-1. Fetch subject group observations from EarthRanger for the current time range, convert `fixtime` to the analysis timezone, and derive relocations (dropping points at `(180,90)`, `(0,0)`, and `(1,1)`).
-2. Fetch subject group observations for the computed previous period and process them the same way.
-3. Sort both current and previous relocations by `fixtime` and persist each as GeoParquet (`relocations.parquet`, `previous_period_relocations.parquet`).
-4. Extract a `voltage` column from each relocation set's `observation_details` JSON, checking the `battery`, `mainVoltage`, `batt`, and `power` fields in order.
-5. Split both relocation sets by subject name and pair each subject's current and previous slices together.
-6. Plot each subject's historic voltage chart — current-period voltage against the previous period's min/mean/max band (widened slightly if the band collapses to a single value; falls back to the current period alone when no previous-period data exists).
-7. Build each chart's filename from a safe-string version of the subject's name (`<subject>_historic_voltage.html`), persist the chart HTML, and convert it to PNG.
-8. Assemble a "Collar Voltage" map widget per subject and merge them into a single dashboard widget.
-9. Download the Word report template and, if provided, the organisation logo.
-10. Generate the merged Word doc report (`overall_report.docx`) — cover page (logo, prepared-by, report period) plus every subject's historic voltage chart.
-11. Assemble the interactive dashboard (Collar Voltage Dashboard) and save all outputs to the directory specified by `ECOSCOPE_WORKFLOWS_RESULTS`.
+1. **Review your configuration**
+   - Double-check your time range, data source, and subject group
 
----
+2. **Save and run**
+   - Click the "Submit" and the workflow will show up in "My Workflows" table button in Ecoscope Desktop
+   - Click on "Run" and the workflow will begin processing
 
-## Output Files
+3. **Monitor progress and wait for completion**
+   - You'll see status updates as the workflow runs
+   - Processing time depends on:
+     - The size of your date range and comparison period
+     - The number of subjects in the group (one chart and one report page each)
+   - The workflow completes with status "Success" or "Failed"
 
-All outputs are written to `$ECOSCOPE_WORKFLOWS_RESULTS/`. Files marked with `<subject>` are produced once per subject in the group.
+A month for three collars takes about half a minute.
 
-### Per-subject outputs
+## Understanding Your Results
 
-| File | Description |
-|------|-------------|
-| `<subject>_historic_voltage.html` / `.png` | Historic voltage chart — current voltage vs. previous-period min/mean/max band |
+### Data Outputs
 
-### Combined outputs
+#### Relocations (`relocations.parquet`, `previous_period_relocations.parquet`)
+GeoParquet files of the cleaned fixes for the time range and for the comparison period, with the
+subject's name, sex and subtype, the fix time and the observation details the voltage is read from.
 
-| File | Description |
-|------|-------------|
-| `relocations.parquet` | All subjects' current-period relocations, including the extracted `voltage` column |
-| `previous_period_relocations.parquet` | All subjects' previous-period relocations, including the extracted `voltage` column |
-| `overall_report.docx` | Final Word doc report (cover page + every subject's historic voltage chart) |
+#### Collar Voltage Report (`overall_report.docx`)
+A Word report with a cover page (the period, who prepared it, when, and the logo if you gave one)
+and one chart per subject, in alphabetical order. It is also on the dashboard as a download.
+
+#### Charts (`<subject>_historic_voltage.html` and `.png`)
+Each subject's chart as an interactive page and as an image.
+
+### Visual Outputs (Dashboard)
+
+#### Collar Voltage
+One chart per subject; pick the subject at the top of the dashboard.
+- **Current Voltage** (dark blue line): the collar's readings over your time range.
+- **Historic 2.5% - 97.5%** (shaded band): the range of the subject's readings in the comparison
+  period, leaving out the lowest and highest 2.5%.
+- **Historic Mean** (red dotted line): the comparison period's average.
+
+A healthy solar collar rises each afternoon and falls each night, inside the band. A line that
+drifts below the band, or whose daily rise flattens out, points to a failing battery or solar
+panel. Plan a collar check or replacement before it stops reporting.
+
+### How the Results Are Calculated
+
+#### Normal voltage band
+For each subject, the 2.5th and 97.5th percentiles and the mean of its voltage readings in the
+comparison period. If the subject has no readings there, its readings in the time range are used.
+A band of a single value (a constant voltage) is widened by 2.5% each way so it stays visible.
+
+## Common Use Cases & Examples
+
+### Example 1: Monthly collar health check
+- **Time Range**: last month (e.g. 1–30 November 2024)
+- **Subject Group**: the collared group, e.g. `Rhinos`
+- **Comparison Period**: Preset → 3 months back
+- **Result**: on the Sample EarthRanger, Najin's line slides out of her band through November
+  while Kifaru and Faru stay inside theirs. That's a collar to check.
+
+## Troubleshooting
+
+### Common Issues and Solutions
+
+#### No charts, or a subject without a chart
+- **Cause**: the collar doesn't report a voltage under `battery`, `mainVoltage`, `batt` or `power`, or the subject had no fixes in the time range.
+- **Solution**: open one of the subject's recent observations in EarthRanger and check the name
+  of its voltage field. Subjects without a voltage reading are left out.
+
+#### A chart with a very wide band
+- **Cause**: the comparison period includes readings from before a collar change or a battery
+  replacement.
+- **Solution**: choose a shorter comparison period, or a Calendar start after the change.
+
+#### The run fails while downloading the report template
+- **Cause**: the Word template is downloaded at run time, and the download failed (no internet,
+  or the link is blocked).
+- **Solution**: check this computer's internet connection and run again.
+
+More in [docs/troubleshooting.html](docs/troubleshooting.html).

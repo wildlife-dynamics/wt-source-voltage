@@ -135,6 +135,15 @@ run_single_test_case() {
     fi
     [ "$quiet" = false ] && echo "Mock IO mode: $use_mock_io"
 
+    # Live cases against the local Sample EarthRanger can't run where it isn't serving
+    # (CI, or a machine without it started): report them as skipped, not failed.
+    er_name=$(yq -r ".\"${test_case}\".params.er_client_name.data_source.name // \"\"" "$test_cases_file")
+    if [ "$use_mock_io" != "true" ] && [ "$er_name" = "Sample EarthRanger" ] \
+        && ! curl -s -m 3 -o /dev/null "${SAMPLE_ER_URL:-http://127.0.0.1:8797}/api/sample"; then
+        echo "- $test_case — skipped (Sample EarthRanger isn't running at ${SAMPLE_ER_URL:-http://127.0.0.1:8797})"
+        return 3
+    fi
+
     # Create temporary results directory (cross-platform compatible)
     # Use RUNNER_TEMP if available (GitHub Actions), otherwise fall back to /tmp
     temp_base="${RUNNER_TEMP:-/tmp}"
@@ -146,6 +155,20 @@ run_single_test_case() {
 
     # Export ECOSCOPE_WORKFLOWS_RESULTS for workflow to use
     export ECOSCOPE_WORKFLOWS_RESULTS="file://${results_dir}"
+
+    # Mock IO: serve the observations recorded in dev/mock-io instead of the
+    # platform's built-in example (which lacks the subjectsource columns).
+    mock_obs="${repo_root}/dev/mock-io/get-subjectgroup-observations.example-return.parquet"
+    if [ "$use_mock_io" = "true" ]; then
+        if [ ! -f "$mock_obs" ]; then
+            # Without it the platform's own example is used, which lacks the subjectsource columns
+            # this workflow reads, and the run fails at subject_reloc with a KeyError.
+            echo "✗ $test_case — mock data missing: $mock_obs (record it with dev/record_mock_observations.py)"
+            return 1
+        fi
+        command -v cygpath > /dev/null 2>&1 && mock_obs=$(cygpath -m "$mock_obs")
+        export WT_TASK_MOCK_IO__ECOSCOPE_PLATFORM_TASKS_IO_GET_SUBJECTGROUP_OBSERVATIONS="$mock_obs"
+    fi
 
     # Extract params for this test case
     params_file="${results_dir}/params.yaml"
@@ -241,16 +264,17 @@ if [ "$run_all" = true ]; then
     # Track results
     declare -a failed_cases
     declare -a passed_cases
+    declare -a skipped_cases
 
-    # Loop through each test case
+    # Loop through each test case (don't let set -e stop at a failure)
     for test_case in "${test_cases[@]}"; do
-        if run_single_test_case "$test_case"; then
-            passed_cases+=("$test_case")
-        else
-            failed_cases+=("$test_case")
-            # Continue to next test case instead of exiting (don't let set -e stop us)
-            true
-        fi
+        rc=0
+        run_single_test_case "$test_case" || rc=$?
+        case $rc in
+            0) passed_cases+=("$test_case") ;;
+            3) skipped_cases+=("$test_case") ;;
+            *) failed_cases+=("$test_case") ;;
+        esac
     done
 
     # Print summary
@@ -261,6 +285,7 @@ if [ "$run_all" = true ]; then
     echo "Total: ${#test_cases[@]}"
     echo "Passed: ${#passed_cases[@]}"
     echo "Failed: ${#failed_cases[@]}"
+    echo "Skipped: ${#skipped_cases[@]}"
     echo ""
 
     if [ ${#passed_cases[@]} -gt 0 ]; then

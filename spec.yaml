@@ -1,21 +1,57 @@
 id: source_voltage
+metadata:
+  name: Collar Voltage
+  description: >-
+    Charts each collared subject's battery (source) voltage over the time range against
+    its range in an earlier comparison period, so failing or draining collars stand out.
+    The charts are shown on a dashboard and collected into a Word report.
+  maintainers:
+    - name: Tevin Temu
+      email: tevin@wildlifedynamics.com
+      role: owner
+  outputs:
+    - name: Collar Voltage Dashboard
+      type: dashboard
+      description: >-
+        One Collar Voltage chart per subject, with the Word report as a download.
+      indicators:
+        - name: Collar health
+    - name: Collar Voltage Charts
+      type: chart
+      description: >-
+        Per subject (<subject>_historic_voltage.html and .png): voltage readings over the
+        time range, with the comparison period's 2.5–97.5% band and its mean.
+      indicators:
+        - name: Collar health
+    - name: Collar Voltage Report
+      type: file
+      description: >-
+        A Word report (overall_report.docx) with a cover page and one chart per subject.
+      indicators:
+        - name: Collar health
+    - name: Relocation Data
+      type: file
+      description: >-
+        GeoParquet files of the cleaned relocations for the time range and the comparison
+        period, with the observation details the voltage is read from.
+      indicators:
+        - name: Collar health
+  license: BSD-3-Clause
+  repository: https://github.com/wildlife-dynamics/wt-source-voltage
+  documentation: https://github.com/wildlife-dynamics/wt-source-voltage#readme
+  readme: README.md
+  keywords: [collar, voltage, battery, telemetry, earthranger, report]
+  thumbnail: resources/thumbnail.png
+
 requirements:
   - name: ecoscope-platform
-    version: ">=2.15.0, <2.16.0"
+    version: ">=2.42.0,<3.0.0"
     channel: https://repo.prefix.dev/ecoscope-workflows/
 
   - name: ecoscope-workflows-ext-custom
-    version: "0.1.0rc14.*"
+    version: "0.2.2.*"
     channel: https://repo.prefix.dev/ecoscope-workflows-custom/
 
-  - name: ecoscope-workflows-ext-ste
-    version: "0.0.0rc1.*"
-    channel: https://repo.prefix.dev/ecoscope-workflows-custom/
-
-  - name: ecoscope-workflows-ext-mep
-    version: "1.0.1.*"
-    channel: https://repo.prefix.dev/ecoscope-workflows-custom/
-    
   - name: pydeck
     version: 0.9.2
     channel: conda-forge
@@ -24,56 +60,124 @@ requirements:
     version: ">=1.20.0,<2.0.0"
     channel: conda-forge
 
-task-instance-defaults:
-  skipif:
-    conditions: 
-      - any_is_empty_df 
-      - any_dependency_skipped
-
 rjsf-overrides:
-  properties: 
-    Subject Group.properties.subject_group_var.properties.var.title: Subject Group Name
-    Subject Group.properties.subject_group_var.properties.var.default: Elephants
-    Previous Period.properties.set_previous_period.properties.offset.description: "Choose how to calculate the comparison period's Start Date. In every mode, the comparison period ends on your selected time range's Start Date (so it never overlaps with the current period) — only the Start Date changes."
+  properties:
+    # Subject Group: a drop-down of the chosen EarthRanger site's subject group names
+    Subject Group.properties.subject_group_var.properties.var:
+      title: Subject Group Name
+      type: string
+      default: Elephants
+      description: >-
+        The collared subjects to chart, picked from the chosen data source's subject
+        groups. Each subject gets its own chart.
+      ecoscope:transform:
+      - transformer: EarthRangerEnumResolver
+        transformer_kws:
+          type: subject_group_name
+          depends_on: properties.er_client_name.properties.data_source.properties.name
+
+    Previous Period.properties.set_previous_period.properties.offset.title: Comparison Period
+    Previous Period.properties.set_previous_period.properties.offset.description: >-
+      How far back the comparison period starts. It always ends where your time range
+      starts, so the two never overlap. Its readings set each chart's normal voltage band.
+
+    Cover Page Logo.properties.logo_path.properties.input_method.title: Logo
+    Cover Page Logo.properties.logo_path.properties.input_method.description: >-
+      Optional. An image for the Word report's cover page, from a URL or a file on this
+      computer. Leave it empty for a cover page without a logo.
 
   $defs:
-    # Restrict category options to Subject Name ,Subject Sex and Subject Subtype
-    ValueGrouper.properties.index_name.oneOf:
-      - const: subject_name
-        title: Subject Name
+    # Previous period: whole years to days are enough for a voltage history
+    CustomPreviousPeriod.description: >-
+      Go back this far from your time range's start date. For example, Months = 3 compares
+      against the three months before the time range.
+    CustomPreviousPeriod.properties:
+      years:
+        title: Years
+        type: integer
+        default: 0
+        minimum: 0
+      months:
+        title: Months
+        type: integer
+        default: 1
+        minimum: 0
+      weeks:
+        title: Weeks
+        type: integer
+        default: 0
+        minimum: 0
+      days:
+        title: Days
+        type: integer
+        default: 0
+        minimum: 0
+    PresetPreviousPeriod.properties.preset.description: >-
+      A common comparison period, counted back from your time range's start date. A longer
+      period gives a steadier normal band.
+    CalendarPreviousPeriod.properties.since.description: The exact start date of the comparison period.
+
+task-instance-defaults:
+  skipif:
+    conditions:
+      - any_is_empty_df
+      - any_dependency_skipped
+
 workflow:
-  # set workflow details
+  # ---------------------------------------------------------------------------
+  # Setup: details, data source, time range, subjects
+  # ---------------------------------------------------------------------------
   - name: Workflow Details
     id: workflow_details
     task: set_workflow_details
 
-  # define time range
-  - name: Time Range
-    id: time_range
-    task: set_time_range
-
-  # set groupers -- limiting this to subject_name
-  - name: Configure Grouping Strategy
-    id: groupers
-    task: set_groupers
-    partial:
-      groupers:
-        - index_name: "name"
-
-  # connect to earthranger
   - name: Connect to EarthRanger
     id: er_client_name
     task: set_er_connection
 
-  # get relocations:collar voltages for subjects and persist file
+  - name: Time Range
+    id: time_range
+    task: set_time_range
+    partial:
+      time_format: "%d %b %Y"
+
+  # One chart per subject; groupers are fixed, not on the form
+  - name: Configure grouping strategy
+    id: groupers
+    task: set_groupers
+    partial:
+      groupers:
+        - index_name: name
+
+  - name: Get timezone from time range
+    id: get_timezone
+    task: get_timezone_from_time_range
+    partial:
+      time_range: ${{ workflow.time_range.return }}
+
   - title: Subject Group
     type: task-group
-    description: Choose subject group to generate collar voltage charts and overall speedmap
+    description: Choose the subject group whose collar voltages to chart.
     tasks:
       - name: null
         id: subject_group_var
         task: set_string_var
 
+  - title: Previous Period
+    type: task-group
+    description: >-
+      Choose the comparison period. Each chart shades the range of the subject's voltage
+      readings in this period (2.5–97.5%), so readings below the band stand out.
+    tasks:
+      - name: null
+        id: set_previous_period
+        task: get_previous_period
+        partial:
+          timerange: ${{ workflow.time_range.return }}
+
+  # ---------------------------------------------------------------------------
+  # Current period: observations -> relocations -> voltage
+  # ---------------------------------------------------------------------------
   - name: Get subject group observations
     id: subject_observations
     task: get_subjectgroup_observations
@@ -81,16 +185,11 @@ workflow:
       filter: clean
       client: ${{ workflow.er_client_name.return }}
       time_range: ${{ workflow.time_range.return }}
-      subject_group_name: ${{ workflow.subject_group_var.return }} # pass this to word doc
+      subject_group_name: ${{ workflow.subject_group_var.return }}
       raise_on_empty: false
       include_details: true
       include_subjectsource_details: true
-
-  - name: Get timezone from time range
-    id: get_timezone
-    task: get_timezone_from_time_range
-    partial:
-      time_range: ${{ workflow.time_range.return }}
+      include_subject_additional: false
 
   - name: Convert relocs to timezone
     id: convert_relocs_timezone
@@ -106,7 +205,7 @@ workflow:
     task: process_relocations
     partial:
       observations: ${{ workflow.convert_relocs_timezone.return }}
-      relocs_columns:
+      relocs_columns: &relocs_columns
         - groupby_col
         - fixtime
         - junk_status
@@ -119,8 +218,7 @@ workflow:
         - extra__subjectsource__id
         - extra__subjectsource__assigned_range
         - extra__observation_details
-
-      filter_point_coords:
+      filter_point_coords: &filter_point_coords
         - x: 180.000000
           y: 90.000000
         - x: 0.000000
@@ -128,32 +226,66 @@ workflow:
         - x: 1.000000
           y: 1.000000
 
-  - title: Previous Period
-    type: task-group
-    description: >-
-      Define the comparison ("previous") period to contrast against your selected time range.
-      Every option below computes a period that ends on the same End Date as your time range, then
-      works backward to determine its Start Date. Choose Custom to enter your own Years / Months /
-      Weeks / Days offset (defaults to 1 month back), Preset for a common lookback (e.g. 1, 3 or 6
-      months, or 1 year back), or Calendar to pick an exact Start Date.
-    tasks: 
-      - name: null
-        id: set_previous_period
-        task: ecoscope_workflows_ext_ste.tasks.filter.flexible_previous_period
-        partial: 
-          timerange: ${{ workflow.time_range.return }}
+  - name: Sort relocs by fixtime
+    id: sort_curr_relocs
+    task: sort_values
+    partial:
+      df: ${{ workflow.subject_reloc.return }}
+      column_name: fixtime
+      ascending: true
+      na_position: last
 
-  - name: Get subject group observations
+  - name: Persist relocations as geoparquet
+    id: persist_relocs_geoparquet
+    task: persist_df
+    partial:
+      df: ${{ workflow.sort_curr_relocs.return }}
+      filetype: geoparquet
+      root_path: ${{ env.ECOSCOPE_WORKFLOWS_RESULTS }}
+      filename: relocations
+      columns: null
+      sanitize: false
+
+  # Collars report the voltage under different names in observation_details
+  - name: Extract voltage from current relocs
+    id: extract_current_voltage
+    task: extract_value_from_json_column
+    partial:
+      df: ${{ workflow.sort_curr_relocs.return }}
+      column_name: observation_details
+      field_name_options: &voltage_fields ["battery", "mainVoltage", "batt", "power"]
+      output_type: float
+      output_column_name: voltage
+      fan_out: true
+
+  # Fixes without a voltage (a collar that reports it only now and then, or not under
+  # any of the names above) would leave gaps in the line or an empty chart.
+  - name: Keep current readings with a voltage
+    id: keep_current_voltage
+    task: filter_df
+    partial:
+      df: ${{ workflow.extract_current_voltage.return }}
+      column_name: voltage
+      op: is_not_empty
+      value: ""
+      reset_index: true
+      values: null
+
+  # ---------------------------------------------------------------------------
+  # Comparison period: same steps over the previous period
+  # ---------------------------------------------------------------------------
+  - name: Get previous period observations
     id: previous_subject_observations
     task: get_subjectgroup_observations
     partial:
       filter: clean
       client: ${{ workflow.er_client_name.return }}
       time_range: ${{ workflow.set_previous_period.return }}
-      subject_group_name: ${{ workflow.subject_group_var.return }} # pass this to word doc
+      subject_group_name: ${{ workflow.subject_group_var.return }}
       raise_on_empty: false
       include_details: true
       include_subjectsource_details: true
+      include_subject_additional: false
 
   - name: Convert previous relocs to timezone
     id: convert_prev_relocs_timezone
@@ -169,55 +301,18 @@ workflow:
     task: process_relocations
     partial:
       observations: ${{ workflow.convert_prev_relocs_timezone.return }}
-      relocs_columns:
-        - groupby_col
-        - fixtime
-        - junk_status
-        - geometry
-        - extra__subject__name
-        - extra__subject__hex
-        - extra__subject__sex
-        - extra__created_at
-        - extra__subject__subject_subtype
-        - extra__subjectsource__id
-        - extra__subjectsource__assigned_range
-        - extra__observation_details
+      relocs_columns: *relocs_columns
+      filter_point_coords: *filter_point_coords
 
-      filter_point_coords:
-        - x: 180.000000
-          y: 90.000000
-        - x: 0.000000
-          y: 0.000000
-        - x: 1.000000
-          y: 1.000000
-
-  - name: Sort relocs by fixtime 
-    id: sort_curr_relocs 
-    task: sort_values 
-    partial: 
-      df: ${{ workflow.subject_reloc.return }}
-      column_name: fixtime 
-      ascending: true 
-      na_position: last 
-  
-  - name: Persist relocations as geoparquet
-    id: persist_relocs_geoparquet
-    task: persist_df
-    partial:
-      df: ${{ workflow.sort_curr_relocs.return }}
-      filetype: geoparquet
-      root_path: ${{ env.ECOSCOPE_WORKFLOWS_RESULTS }}
-      filename: relocations
-
-  - name: Sort previous relocs by fixtime 
+  - name: Sort previous relocs by fixtime
     id: sort_prev_relocs
-    task: sort_values 
-    partial: 
+    task: sort_values
+    partial:
       df: ${{ workflow.previous_subject_reloc.return }}
-      column_name: fixtime 
-      ascending: true 
-      na_position: last 
-  
+      column_name: fixtime
+      ascending: true
+      na_position: last
+
   - name: Persist previous period relocations as geoparquet
     id: persist_prev_relocs_geoparquet
     task: persist_df
@@ -226,16 +321,8 @@ workflow:
       filetype: geoparquet
       root_path: ${{ env.ECOSCOPE_WORKFLOWS_RESULTS }}
       filename: previous_period_relocations
-
-  - name: Extract voltage from current relocs 
-    id: extract_current_voltage 
-    task: extract_value_from_json_column 
-    partial: 
-      df: ${{ workflow.sort_curr_relocs.return }}
-      column_name: observation_details
-      field_name_options: ["battery", "mainVoltage", "batt", "power"]
-      output_type: float
-      output_column_name: voltage
+      columns: null
+      sanitize: false
 
   - name: Extract voltage from previous relocs
     id: extract_previous_voltage
@@ -243,66 +330,114 @@ workflow:
     partial:
       df: ${{ workflow.sort_prev_relocs.return }}
       column_name: observation_details
-      field_name_options: ["battery", "mainVoltage", "batt", "power"]
+      field_name_options: *voltage_fields
       output_type: float
       output_column_name: voltage
+      fan_out: true
 
-  - name: Split current reloc groups 
-    id: split_current_relocs 
-    task: split_groups 
-    partial: 
-      df: ${{ workflow.extract_current_voltage.return }}
-      groupers: ${{ workflow.groupers.return }}
-
-  - name: Split previous reloc groups 
-    id: split_previous_relocs 
-    task: split_groups 
-    partial: 
-      df: ${{ workflow.extract_previous_voltage.return }}
-      groupers: ${{ workflow.groupers.return }}
-
-  - name: Get first subject name for filenames
-    id: unique_subject_name
-    task: column_first_unique_value
+  - name: Keep previous readings with a voltage
+    id: keep_previous_voltage
+    task: filter_df
     partial:
-      column_name: "name"
+      df: ${{ workflow.extract_previous_voltage.return }}
+      column_name: voltage
+      op: is_not_empty
+      value: ""
+      reset_index: true
+      values: null
+
+  # Never skipped: when the comparison period has no readings at all, the steps above
+  # are skipped and this gives an empty table, so every subject still gets a chart
+  # (banded by its own readings).
+  - name: Previous period voltages (empty if none)
+    id: previous_voltage_table
+    task: concat_dataframes
+    skipif:
+      conditions:
+        - never
+    partial:
+      dfs:
+        - ${{ workflow.keep_previous_voltage.return }}
+      ensure_columns: [name, fixtime, voltage]
+      reset_index: true
+
+  # ---------------------------------------------------------------------------
+  # Per subject: pair current readings with the same subject's earlier ones
+  # ---------------------------------------------------------------------------
+  - name: Split current reloc groups
+    id: split_current_relocs
+    task: split_groups
+    partial:
+      df: ${{ workflow.keep_current_voltage.return }}
+      groupers: ${{ workflow.groupers.return }}
+
+  - name: Get subject name for each group
+    id: unique_subject_name
+    task: get_first_column_value
+    partial:
+      column_name: name
     mapvalues:
       argnames: df
       argvalues: ${{ workflow.split_current_relocs.return }}
 
-  - name: Safe-string subject name for filenames
-    id: safe_subject_name
-    task: ecoscope_workflows_ext_ste.tasks.transformation.safe_string
+  # Keyed by the same subjects as split_current_relocs, so a subject with no earlier
+  # readings (a newly fitted collar) gets an empty table instead of dropping out.
+  - name: Previous period voltages per subject
+    id: split_previous_relocs
+    task: filter_df
+    skipif:
+      conditions:
+        - never
+    partial:
+      df: ${{ workflow.previous_voltage_table.return }}
+      column_name: name
+      op: equal
+      reset_index: true
+      values: null
     mapvalues:
       argnames: value
       argvalues: ${{ workflow.unique_subject_name.return }}
 
-  - name: Build voltage chart filename 
-    id: voltage_filename 
-    task: prefix_string_var
-    partial: 
-      var: _historic_voltage.html 
-    mapvalues:
-      argnames: prefix 
-      argvalues: ${{ workflow.safe_subject_name.return }}
-
-  - name: Zip current relocs and previous relocs 
+  - name: Zip current relocs and previous relocs
     id: zip_current_prev_name
-    task: groupbykey 
-    partial: 
-      iterables: 
+    task: groupbykey
+    partial:
+      iterables:
         - ${{ workflow.split_current_relocs.return }}
         - ${{ workflow.split_previous_relocs.return }}
 
-  - name: Plot Historic Voltage chart 
+  # ---------------------------------------------------------------------------
+  # Charts
+  # ---------------------------------------------------------------------------
+  - name: Safe-string subject name for filenames
+    id: safe_subject_name
+    task: sanitize_string
+    mapvalues:
+      argnames: value
+      argvalues: ${{ workflow.unique_subject_name.return }}
+
+  - name: Build voltage chart filename
+    id: voltage_filename
+    task: prefix_string_var
+    partial:
+      var: _historic_voltage.html
+    mapvalues:
+      argnames: prefix
+      argvalues: ${{ workflow.safe_subject_name.return }}
+
+  # An empty comparison table is expected (no earlier readings), so only skipped inputs skip
+  - name: Plot Historic Voltage chart
     id: draw_historic_voltage
     task: plot_historic_voltage
-    partial: 
+    skipif:
+      conditions:
+        - any_dependency_skipped
+    partial:
       column: voltage
-    mapvalues: 
-      argnames: 
-        - current_relocs 
-        - previous_relocs 
+    mapvalues:
+      argnames:
+        - current_relocs
+        - previous_relocs
       argvalues: ${{ workflow.zip_current_prev_name.return }}
 
   - name: Combine historic voltage filename with text
@@ -318,55 +453,58 @@ workflow:
         - ${{ workflow.voltage_filename.return }}
         - ${{ workflow.draw_historic_voltage.return }}
 
-  - name: Persist collar voltage text as html 
+  - name: Persist collar voltage text as html
     id: persist_collar_html
-    task: persist_text 
+    task: persist_text
     partial:
       root_path: ${{ env.ECOSCOPE_WORKFLOWS_RESULTS }}
       filename_suffix: null
     mapvalues:
-      argnames: 
+      argnames:
         - filename
         - text
       argvalues: ${{ workflow.historic_voltage_text.return }}
-  
+
   - name: Create widget for collar voltage plot
     id: collared_voltage_widget
     task: create_map_widget_single_view
     skipif:
-      conditions: 
+      conditions:
         - never
     partial:
       title: Collar Voltage
     map:
       argnames:
-        - view 
+        - view
         - data
       argvalues: ${{ workflow.persist_collar_html.return }}
 
-  - name: Merge collar voltage plot widgets 
+  - name: Merge collar voltage plot widgets
     id: grouped_collared_widget
     task: merge_widget_views
     partial:
       widgets: ${{ workflow.collared_voltage_widget.return }}
 
-  - name: Convert collar voltage charts to png 
-    id: convert_collar_png 
-    task: html_to_png 
+  # ---------------------------------------------------------------------------
+  # Word report
+  # ---------------------------------------------------------------------------
+  - name: Convert collar voltage charts to png
+    id: convert_collar_png
+    task: html_to_png
     partial:
       output_dir: ${{ env.ECOSCOPE_WORKFLOWS_RESULTS }}
-      config: 
+      config:
         full_page: false
         device_scale_factor: 2.0
-        wait_for_timeout: 10
+        wait_for_timeout: 1000
         max_concurrent_pages: 1
-    mapvalues: 
-      argnames: html_path 
+    mapvalues:
+      argnames: html_path
       argvalues: ${{ workflow.persist_collar_html.return }}
 
-  - name: Download collar voltage template 
+  - name: Download collar voltage template
     id: persist_collar_template
-    task: ecoscope_workflows_ext_ste.tasks.io.fetch_and_persist_file
+    task: download_file_from_url
     partial:
       url: https://www.dropbox.com/scl/fi/ywlnnl3dvnqncrh2uzif0/source_voltage_report.docx?rlkey=2m0dtzr6hf5ll2sn3yaq8z5rt&st=avvjku8o&dl=0
       output_path: ${{ env.ECOSCOPE_WORKFLOWS_RESULTS }}
@@ -374,34 +512,54 @@ workflow:
       retries: 3
       unzip: false
 
-  # Download Logo
-  - title: Word Document Cover Page Logo
+  - title: Cover Page Logo
     type: task-group
-    description: Download or fetch the logo to be used in the report cover page.
+    description: Optionally add a logo to the Word report's cover page.
     tasks:
       - name: null
         id: logo_path
-        task: get_file_path 
+        task: get_file_path
+        skipif:
+          conditions:
+            - never
         partial:
           output_path: ${{ env.ECOSCOPE_WORKFLOWS_RESULTS }}
 
-  - name: Generate Collar Voltage Word Report 
+  - name: Generate Collar Voltage Word Report
     id: generate_word_report
-    task: generate_source_voltage_report 
-    partial: 
+    task: generate_source_voltage_report
+    partial:
       org_logo_path: ${{ workflow.logo_path.return }}
       report_period: ${{ workflow.time_range.return }}
-      prepared_by: "Ecoscope"
+      prepared_by: Ecoscope
       output_dir: ${{ env.ECOSCOPE_WORKFLOWS_RESULTS }}
       template_path: ${{ workflow.persist_collar_template.return }}
-      filename: "overall_report.docx"
+      chart_paths: ${{ workflow.convert_collar_png.return }}
+      chart_suffix: _historic_voltage
+      filename: overall_report.docx
 
+  # Never skipped: if the report step was skipped this falls back to no file, so the
+  # dashboard isn't skipped with it.
+  - name: Report file
+    id: report_files
+    task: create_files_single_view
+    skipif:
+      conditions:
+        - never
+    partial:
+      files: ${{ workflow.generate_word_report.return }}
+
+  # ---------------------------------------------------------------------------
+  # Dashboard
+  # ---------------------------------------------------------------------------
   - name: Collar Voltage Dashboard
     id: collar_voltage_dashboard
     task: gather_dashboard
     partial:
-      details: ${{ workflow.workflow_details.return}}
-      widgets: 
+      details: ${{ workflow.workflow_details.return }}
+      widgets:
         - ${{ workflow.grouped_collared_widget.return }}
-      time_range: ${{ workflow.time_range.return}}
+      time_range: ${{ workflow.time_range.return }}
       groupers: ${{ workflow.groupers.return }}
+      files:
+        - ${{ workflow.report_files.return }}

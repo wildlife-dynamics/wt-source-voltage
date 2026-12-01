@@ -20,36 +20,40 @@
       "description": "Add information that will help to differentiate this workflow from another.",
       "title": "Workflow Details"
     },
+    "er_client_name": {
+      "additionalProperties": false,
+      "properties": {
+        "data_source": {
+          "$ref": "#/$defs/EarthRangerConnection",
+          "description": "Select one of your configured data sources.",
+          "title": ""
+        }
+      },
+      "required": [
+        "data_source"
+      ],
+      "type": "object",
+      "title": "Connect to EarthRanger"
+    },
     "time_range": {
       "additionalProperties": false,
       "properties": {
         "since": {
+          "description": "The start time",
           "format": "date-time",
           "title": "Since",
-          "type": "string",
-          "description": "The start time"
+          "type": "string"
         },
         "until": {
+          "description": "The end time",
           "format": "date-time",
           "title": "Until",
-          "type": "string",
-          "description": "The end time"
+          "type": "string"
         },
         "timezone": {
-          "allOf": [
-            {
-              "$ref": "#/$defs/TimezoneInfo"
-            }
-          ],
+          "$ref": "#/$defs/TimezoneInfo",
           "default": null,
           "title": "Timezone"
-        },
-        "time_format": {
-          "default": "%d %b %Y %H:%M:%S",
-          "title": "Time Format",
-          "type": "string",
-          "description": "The time format",
-          "ecoscope:advanced": true
         }
       },
       "required": [
@@ -60,24 +64,9 @@
       "description": "Choose the period of time to analyze.",
       "title": "Time Range"
     },
-    "er_client_name": {
-      "additionalProperties": false,
-      "properties": {
-        "data_source": {
-          "$ref": "#/$defs/EarthRangerConnection",
-          "title": "",
-          "description": "Select one of your configured data sources."
-        }
-      },
-      "required": [
-        "data_source"
-      ],
-      "type": "object",
-      "title": "Connect to EarthRanger"
-    },
     "Subject Group": {
       "type": "object",
-      "description": "Choose subject group to generate collar voltage charts and overall speedmap",
+      "description": "Choose the subject group whose collar voltages to chart.",
       "ecoscope:task_group": true,
       "properties": {
         "subject_group_var": {
@@ -86,7 +75,17 @@
             "var": {
               "title": "Subject Group Name",
               "type": "string",
-              "default": "Elephants"
+              "default": "Elephants",
+              "description": "The collared subjects to chart, picked from the chosen data source's subject groups. Each subject gets its own chart.",
+              "ecoscope:transform": [
+                {
+                  "transformer": "EarthRangerEnumResolver",
+                  "transformer_kws": {
+                    "type": "subject_group_name",
+                    "depends_on": "properties.er_client_name.properties.data_source.properties.name"
+                  }
+                }
+              ]
             }
           },
           "required": [
@@ -99,7 +98,7 @@
     },
     "Previous Period": {
       "type": "object",
-      "description": "Define the comparison (\"previous\") period to contrast against your selected time range. Every option below computes a period that ends on the same End Date as your time range, then works backward to determine its Start Date. Choose Custom to enter your own Years / Months / Weeks / Days offset (defaults to 1 month back), Preset for a common lookback (e.g. 1, 3 or 6 months, or 1 year back), or Calendar to pick an exact Start Date.",
+      "description": "Choose the comparison period. Each chart shades the range of the subject's voltage readings in this period (2.5\u201397.5%), so readings below the band stand out.",
       "ecoscope:task_group": true,
       "properties": {
         "set_previous_period": {
@@ -117,8 +116,8 @@
                   "$ref": "#/$defs/CalendarPreviousPeriod"
                 }
               ],
-              "title": "Offset",
-              "description": "Choose how to calculate the comparison period's Start Date. In every mode, the comparison period ends on your selected time range's Start Date (so it never overlaps with the current period) \u2014 only the Start Date changes."
+              "description": "How far back the comparison period starts. It always ends where your time range starts, so the two never overlap. Its readings set each chart's normal voltage band.",
+              "title": "Comparison Period"
             }
           },
           "required": [
@@ -129,9 +128,9 @@
         }
       }
     },
-    "Word Document Cover Page Logo": {
+    "Cover Page Logo": {
       "type": "object",
-      "description": "Download or fetch the logo to be used in the report cover page.",
+      "description": "Optionally add a logo to the Word report's cover page.",
       "ecoscope:task_group": true,
       "properties": {
         "logo_path": {
@@ -147,8 +146,8 @@
                 }
               ],
               "default": null,
-              "title": "Input Method",
-              "description": "How to obtain the file: download from a URL or use a local file path"
+              "description": "Optional. An image for the Word report's cover page, from a URL or a file on this computer. Leave it empty for a cover page without a logo.",
+              "title": "Logo"
             }
           },
           "type": "object",
@@ -159,6 +158,19 @@
     }
   },
   "$defs": {
+    "EarthRangerConnection": {
+      "properties": {
+        "name": {
+          "title": "Data Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "EarthRangerConnection",
+      "type": "object"
+    },
     "TimezoneInfo": {
       "properties": {
         "label": {
@@ -187,23 +199,11 @@
       "title": "TimezoneInfo",
       "type": "object"
     },
-    "EarthRangerConnection": {
-      "properties": {
-        "name": {
-          "title": "Data Source",
-          "type": "string"
-        }
-      },
-      "required": [
-        "name"
-      ],
-      "title": "EarthRangerConnection",
-      "type": "object"
-    },
     "CalendarPreviousPeriod": {
+      "description": "Start the comparison period on a chosen date.",
       "properties": {
         "since": {
-          "description": "Select the start date for the comparison period.",
+          "description": "The exact start date of the comparison period.",
           "format": "date-time",
           "title": "Since",
           "type": "string"
@@ -216,51 +216,42 @@
       "type": "object"
     },
     "CustomPreviousPeriod": {
+      "description": "Go back this far from your time range's start date. For example, Months = 3 compares against the three months before the time range.",
       "properties": {
         "years": {
-          "default": 0,
           "title": "Years",
-          "type": "integer"
+          "type": "integer",
+          "default": 0,
+          "minimum": 0
         },
         "months": {
-          "default": 0,
           "title": "Months",
-          "type": "integer"
+          "type": "integer",
+          "default": 1,
+          "minimum": 0
         },
         "weeks": {
-          "default": 0,
           "title": "Weeks",
-          "type": "integer"
+          "type": "integer",
+          "default": 0,
+          "minimum": 0
         },
         "days": {
-          "default": 0,
           "title": "Days",
-          "type": "integer"
-        },
-        "hours": {
+          "type": "integer",
           "default": 0,
-          "title": "Hours",
-          "type": "integer"
-        },
-        "minutes": {
-          "default": 0,
-          "title": "Minutes",
-          "type": "integer"
-        },
-        "seconds": {
-          "default": 0,
-          "title": "Seconds",
-          "type": "integer"
+          "minimum": 0
         }
       },
       "title": "Custom",
       "type": "object"
     },
     "PresetPreviousPeriod": {
+      "description": "Start the comparison period a named length before the current period starts.",
       "properties": {
         "preset": {
           "default": "1 month back",
-          "description": "Choose a predefined time offset.",
+          "description": "A common comparison period, counted back from your time range's start date. A longer period gives a steadier normal band.",
           "enum": [
             "Same as current period",
             "1 month back",
@@ -302,18 +293,6 @@
       ],
       "title": "Use local file",
       "type": "object"
-    },
-    "ValueGrouper": {
-      "properties": {
-        "index_name": {
-          "oneOf": [
-            {
-              "const": "subject_name",
-              "title": "Subject Name"
-            }
-          ]
-        }
-      }
     }
   },
   "uiSchema": {
@@ -327,17 +306,16 @@
       "ui:order": [
         "since",
         "until",
-        "timezone",
-        "time_format"
+        "timezone"
       ]
     },
     "ui:order": [
       "workflow_details",
-      "time_range",
       "er_client_name",
+      "time_range",
       "Subject Group",
       "Previous Period",
-      "Word Document Cover Page Logo"
+      "Cover Page Logo"
     ]
   },
   "additionalProperties": false

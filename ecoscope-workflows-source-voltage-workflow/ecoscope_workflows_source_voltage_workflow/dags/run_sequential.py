@@ -22,6 +22,9 @@ from ecoscope.platform.tasks.preprocessing import (
     process_relocations as process_relocations,
 )
 from ecoscope.platform.tasks.results import (
+    create_files_single_view as create_files_single_view,
+)
+from ecoscope.platform.tasks.results import (
     create_map_widget_single_view as create_map_widget_single_view,
 )
 from ecoscope.platform.tasks.results import gather_dashboard as gather_dashboard
@@ -35,30 +38,36 @@ from ecoscope.platform.tasks.skip import (
 )
 from ecoscope.platform.tasks.skip import never as never
 from ecoscope.platform.tasks.transformation import (
+    concat_dataframes as concat_dataframes,
+)
+from ecoscope.platform.tasks.transformation import (
     convert_values_to_timezone as convert_values_to_timezone,
 )
 from ecoscope.platform.tasks.transformation import (
     extract_value_from_json_column as extract_value_from_json_column,
 )
+from ecoscope.platform.tasks.transformation import filter_df as filter_df
 from ecoscope.platform.tasks.transformation import sort_values as sort_values
+from ecoscope_workflows_ext_custom.tasks.config import (
+    get_previous_period as get_previous_period,
+)
+from ecoscope_workflows_ext_custom.tasks.io import (
+    download_file_from_url as download_file_from_url,
+)
+from ecoscope_workflows_ext_custom.tasks.io import get_file_path as get_file_path
 from ecoscope_workflows_ext_custom.tasks.io import html_to_png as html_to_png
-from ecoscope_workflows_ext_mep.tasks.reporting import (
+from ecoscope_workflows_ext_custom.tasks.results import (
     generate_source_voltage_report as generate_source_voltage_report,
 )
-from ecoscope_workflows_ext_mep.tasks.results import (
+from ecoscope_workflows_ext_custom.tasks.results import (
     plot_historic_voltage as plot_historic_voltage,
 )
-from ecoscope_workflows_ext_ste.tasks.filter import (
-    flexible_previous_period as flexible_previous_period,
+from ecoscope_workflows_ext_custom.tasks.transformation import (
+    get_first_column_value as get_first_column_value,
 )
-from ecoscope_workflows_ext_ste.tasks.io import (
-    fetch_and_persist_file as fetch_and_persist_file,
+from ecoscope_workflows_ext_custom.tasks.transformation import (
+    sanitize_string as sanitize_string,
 )
-from ecoscope_workflows_ext_ste.tasks.io import get_file_path as get_file_path
-from ecoscope_workflows_ext_ste.tasks.transformation import (
-    column_first_unique_value as column_first_unique_value,
-)
-from ecoscope_workflows_ext_ste.tasks.transformation import safe_string as safe_string
 from wt_contracts import validate as _validate
 from wt_task import task
 
@@ -86,6 +95,23 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
         .call()
     )
 
+    er_client_name = (
+        task(set_er_connection)
+        .validate()
+        .set_task_instance_id("er_client_name")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(**(params.get("er_client_name") or {}))
+        .call()
+    )
+
     time_range = (
         task(set_time_range)
         .validate()
@@ -99,7 +125,7 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
             ],
             unpack_depth=1,
         )
-        .partial(**(params.get("time_range") or {}))
+        .partial(time_format="%d %b %Y", **(params.get("time_range") or {}))
         .call()
     )
 
@@ -120,10 +146,10 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
         .call()
     )
 
-    er_client_name = (
-        task(set_er_connection)
+    get_timezone = (
+        task(get_timezone_from_time_range)
         .validate()
-        .set_task_instance_id("er_client_name")
+        .set_task_instance_id("get_timezone")
         .handle_errors()
         .with_tracing()
         .skipif(
@@ -133,7 +159,7 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
             ],
             unpack_depth=1,
         )
-        .partial(**(params.get("er_client_name") or {}))
+        .partial(time_range=time_range, **(params.get("get_timezone") or {}))
         .call()
     )
 
@@ -151,6 +177,23 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
             unpack_depth=1,
         )
         .partial(**(params.get("subject_group_var") or {}))
+        .call()
+    )
+
+    set_previous_period = (
+        task(get_previous_period)
+        .validate()
+        .set_task_instance_id("set_previous_period")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(timerange=time_range, **(params.get("set_previous_period") or {}))
         .call()
     )
 
@@ -175,25 +218,9 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
             raise_on_empty=False,
             include_details=True,
             include_subjectsource_details=True,
+            include_subject_additional=False,
             **(params.get("subject_observations") or {}),
         )
-        .call()
-    )
-
-    get_timezone = (
-        task(get_timezone_from_time_range)
-        .validate()
-        .set_task_instance_id("get_timezone")
-        .handle_errors()
-        .with_tracing()
-        .skipif(
-            conditions=[
-                any_is_empty_df,
-                any_dependency_skipped,
-            ],
-            unpack_depth=1,
-        )
-        .partial(time_range=time_range, **(params.get("get_timezone") or {}))
         .call()
     )
 
@@ -258,10 +285,10 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
         .call()
     )
 
-    set_previous_period = (
-        task(flexible_previous_period)
+    sort_curr_relocs = (
+        task(sort_values)
         .validate()
-        .set_task_instance_id("set_previous_period")
+        .set_task_instance_id("sort_curr_relocs")
         .handle_errors()
         .with_tracing()
         .skipif(
@@ -271,7 +298,88 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
             ],
             unpack_depth=1,
         )
-        .partial(timerange=time_range, **(params.get("set_previous_period") or {}))
+        .partial(
+            df=subject_reloc,
+            column_name="fixtime",
+            ascending=True,
+            na_position="last",
+            **(params.get("sort_curr_relocs") or {}),
+        )
+        .call()
+    )
+
+    persist_relocs_geoparquet = (
+        task(persist_df)
+        .validate()
+        .set_task_instance_id("persist_relocs_geoparquet")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(
+            df=sort_curr_relocs,
+            filetype="geoparquet",
+            root_path=os.environ["ECOSCOPE_WORKFLOWS_RESULTS"],
+            filename="relocations",
+            columns=None,
+            sanitize=False,
+            **(params.get("persist_relocs_geoparquet") or {}),
+        )
+        .call()
+    )
+
+    extract_current_voltage = (
+        task(extract_value_from_json_column)
+        .validate()
+        .set_task_instance_id("extract_current_voltage")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(
+            df=sort_curr_relocs,
+            column_name="observation_details",
+            field_name_options=["battery", "mainVoltage", "batt", "power"],
+            output_type="float",
+            output_column_name="voltage",
+            fan_out=True,
+            **(params.get("extract_current_voltage") or {}),
+        )
+        .call()
+    )
+
+    keep_current_voltage = (
+        task(filter_df)
+        .validate()
+        .set_task_instance_id("keep_current_voltage")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(
+            df=extract_current_voltage,
+            column_name="voltage",
+            op="is_not_empty",
+            value="",
+            reset_index=True,
+            values=None,
+            **(params.get("keep_current_voltage") or {}),
+        )
         .call()
     )
 
@@ -296,6 +404,7 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
             raise_on_empty=False,
             include_details=True,
             include_subjectsource_details=True,
+            include_subject_additional=False,
             **(params.get("previous_subject_observations") or {}),
         )
         .call()
@@ -362,52 +471,6 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
         .call()
     )
 
-    sort_curr_relocs = (
-        task(sort_values)
-        .validate()
-        .set_task_instance_id("sort_curr_relocs")
-        .handle_errors()
-        .with_tracing()
-        .skipif(
-            conditions=[
-                any_is_empty_df,
-                any_dependency_skipped,
-            ],
-            unpack_depth=1,
-        )
-        .partial(
-            df=subject_reloc,
-            column_name="fixtime",
-            ascending=True,
-            na_position="last",
-            **(params.get("sort_curr_relocs") or {}),
-        )
-        .call()
-    )
-
-    persist_relocs_geoparquet = (
-        task(persist_df)
-        .validate()
-        .set_task_instance_id("persist_relocs_geoparquet")
-        .handle_errors()
-        .with_tracing()
-        .skipif(
-            conditions=[
-                any_is_empty_df,
-                any_dependency_skipped,
-            ],
-            unpack_depth=1,
-        )
-        .partial(
-            df=sort_curr_relocs,
-            filetype="geoparquet",
-            root_path=os.environ["ECOSCOPE_WORKFLOWS_RESULTS"],
-            filename="relocations",
-            **(params.get("persist_relocs_geoparquet") or {}),
-        )
-        .call()
-    )
-
     sort_prev_relocs = (
         task(sort_values)
         .validate()
@@ -449,31 +512,9 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
             filetype="geoparquet",
             root_path=os.environ["ECOSCOPE_WORKFLOWS_RESULTS"],
             filename="previous_period_relocations",
+            columns=None,
+            sanitize=False,
             **(params.get("persist_prev_relocs_geoparquet") or {}),
-        )
-        .call()
-    )
-
-    extract_current_voltage = (
-        task(extract_value_from_json_column)
-        .validate()
-        .set_task_instance_id("extract_current_voltage")
-        .handle_errors()
-        .with_tracing()
-        .skipif(
-            conditions=[
-                any_is_empty_df,
-                any_dependency_skipped,
-            ],
-            unpack_depth=1,
-        )
-        .partial(
-            df=sort_curr_relocs,
-            column_name="observation_details",
-            field_name_options=["battery", "mainVoltage", "batt", "power"],
-            output_type="float",
-            output_column_name="voltage",
-            **(params.get("extract_current_voltage") or {}),
         )
         .call()
     )
@@ -497,7 +538,54 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
             field_name_options=["battery", "mainVoltage", "batt", "power"],
             output_type="float",
             output_column_name="voltage",
+            fan_out=True,
             **(params.get("extract_previous_voltage") or {}),
+        )
+        .call()
+    )
+
+    keep_previous_voltage = (
+        task(filter_df)
+        .validate()
+        .set_task_instance_id("keep_previous_voltage")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(
+            df=extract_previous_voltage,
+            column_name="voltage",
+            op="is_not_empty",
+            value="",
+            reset_index=True,
+            values=None,
+            **(params.get("keep_previous_voltage") or {}),
+        )
+        .call()
+    )
+
+    previous_voltage_table = (
+        task(concat_dataframes)
+        .validate()
+        .set_task_instance_id("previous_voltage_table")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                never,
+            ],
+            unpack_depth=1,
+        )
+        .partial(
+            dfs=[keep_previous_voltage],
+            ensure_columns=["name", "fixtime", "voltage"],
+            reset_index=True,
+            **(params.get("previous_voltage_table") or {}),
         )
         .call()
     )
@@ -516,36 +604,15 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
             unpack_depth=1,
         )
         .partial(
-            df=extract_current_voltage,
+            df=keep_current_voltage,
             groupers=groupers,
             **(params.get("split_current_relocs") or {}),
         )
         .call()
     )
 
-    split_previous_relocs = (
-        task(split_groups)
-        .validate()
-        .set_task_instance_id("split_previous_relocs")
-        .handle_errors()
-        .with_tracing()
-        .skipif(
-            conditions=[
-                any_is_empty_df,
-                any_dependency_skipped,
-            ],
-            unpack_depth=1,
-        )
-        .partial(
-            df=extract_previous_voltage,
-            groupers=groupers,
-            **(params.get("split_previous_relocs") or {}),
-        )
-        .call()
-    )
-
     unique_subject_name = (
-        task(column_first_unique_value)
+        task(get_first_column_value)
         .validate()
         .set_task_instance_id("unique_subject_name")
         .handle_errors()
@@ -561,8 +628,51 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
         .mapvalues(argnames=["df"], argvalues=split_current_relocs)
     )
 
+    split_previous_relocs = (
+        task(filter_df)
+        .validate()
+        .set_task_instance_id("split_previous_relocs")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                never,
+            ],
+            unpack_depth=1,
+        )
+        .partial(
+            df=previous_voltage_table,
+            column_name="name",
+            op="equal",
+            reset_index=True,
+            values=None,
+            **(params.get("split_previous_relocs") or {}),
+        )
+        .mapvalues(argnames=["value"], argvalues=unique_subject_name)
+    )
+
+    zip_current_prev_name = (
+        task(groupbykey)
+        .validate()
+        .set_task_instance_id("zip_current_prev_name")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(
+            iterables=[split_current_relocs, split_previous_relocs],
+            **(params.get("zip_current_prev_name") or {}),
+        )
+        .call()
+    )
+
     safe_subject_name = (
-        task(safe_string)
+        task(sanitize_string)
         .validate()
         .set_task_instance_id("safe_subject_name")
         .handle_errors()
@@ -595,26 +705,6 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
         .mapvalues(argnames=["prefix"], argvalues=safe_subject_name)
     )
 
-    zip_current_prev_name = (
-        task(groupbykey)
-        .validate()
-        .set_task_instance_id("zip_current_prev_name")
-        .handle_errors()
-        .with_tracing()
-        .skipif(
-            conditions=[
-                any_is_empty_df,
-                any_dependency_skipped,
-            ],
-            unpack_depth=1,
-        )
-        .partial(
-            iterables=[split_current_relocs, split_previous_relocs],
-            **(params.get("zip_current_prev_name") or {}),
-        )
-        .call()
-    )
-
     draw_historic_voltage = (
         task(plot_historic_voltage)
         .validate()
@@ -623,7 +713,6 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
         .with_tracing()
         .skipif(
             conditions=[
-                any_is_empty_df,
                 any_dependency_skipped,
             ],
             unpack_depth=1,
@@ -732,7 +821,7 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
             config={
                 "full_page": False,
                 "device_scale_factor": 2.0,
-                "wait_for_timeout": 10,
+                "wait_for_timeout": 1000,
                 "max_concurrent_pages": 1,
             },
             **(params.get("convert_collar_png") or {}),
@@ -741,7 +830,7 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
     )
 
     persist_collar_template = (
-        task(fetch_and_persist_file)
+        task(download_file_from_url)
         .validate()
         .set_task_instance_id("persist_collar_template")
         .handle_errors()
@@ -772,8 +861,7 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
         .with_tracing()
         .skipif(
             conditions=[
-                any_is_empty_df,
-                any_dependency_skipped,
+                never,
             ],
             unpack_depth=1,
         )
@@ -803,9 +891,27 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
             prepared_by="Ecoscope",
             output_dir=os.environ["ECOSCOPE_WORKFLOWS_RESULTS"],
             template_path=persist_collar_template,
+            chart_paths=convert_collar_png,
+            chart_suffix="_historic_voltage",
             filename="overall_report.docx",
             **(params.get("generate_word_report") or {}),
         )
+        .call()
+    )
+
+    report_files = (
+        task(create_files_single_view)
+        .validate()
+        .set_task_instance_id("report_files")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                never,
+            ],
+            unpack_depth=1,
+        )
+        .partial(files=generate_word_report, **(params.get("report_files") or {}))
         .call()
     )
 
@@ -827,6 +933,7 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
             widgets=[grouped_collared_widget],
             time_range=time_range,
             groupers=groupers,
+            files=[report_files],
             **(params.get("collar_voltage_dashboard") or {}),
         )
         .call()
